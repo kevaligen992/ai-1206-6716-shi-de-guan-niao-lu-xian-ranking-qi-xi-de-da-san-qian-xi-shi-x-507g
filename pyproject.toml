@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "birding-marsh-rank"
+version = "0.1.0"
+description = "Wetland birding trail fine-ranking, habitat diversity mixing, and migratory tidal-window reranking engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

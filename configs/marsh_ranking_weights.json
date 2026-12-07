@@ -1,0 +1,57 @@
+{
+  "policy_id": "marsh-autumn-flyway-v1",
+  "policy_version": 1,
+  "effective_from_utc": "2026-10-01T00:00:00Z",
+  "temperature": 1.35,
+  "ood_energy_threshold": -1.15,
+  "min_birding_alignment": 0.18,
+  "diversity_window_size": 2,
+  "target_slots": 6,
+  "welford_eps": 1e-12,
+  "feature_weights": {
+    "flock_density": 0.42,
+    "wind_gust_stability": 0.24,
+    "trail_accessibility": 0.19,
+    "mudflat_firmness": 0.15
+  },
+  "guild_priors": {
+    "waders": 1.15,
+    "raptors": 1.12,
+    "waterfowl": 1.05,
+    "passerines": 0.98
+  },
+  "optics_synergy": {
+    "spotting_scope": {
+      "mudflat": 0.35,
+      "open_lagoon": 0.32,
+      "saltmarsh": 0.22,
+      "reedbed": 0.08,
+      "mangrove": 0.10
+    },
+    "binoculars": {
+      "reedbed": 0.28,
+      "mangrove": 0.30,
+      "saltmarsh": 0.18,
+      "mudflat": 0.14,
+      "open_lagoon": 0.16
+    },
+    "telephoto_lens": {
+      "reedbed": 0.26,
+      "mudflat": 0.24,
+      "open_lagoon": 0.25,
+      "mangrove": 0.22,
+      "saltmarsh": 0.20
+    }
+  },
+  "habitat_quota_shares": {
+    "mudflat": "0.30",
+    "reedbed": "0.25",
+    "open_lagoon": "0.20",
+    "saltmarsh": "0.15",
+    "mangrove": "0.10"
+  },
+  "tidal_decay_half_life_minutes": 90.0,
+  "flyway_peak_boost": 1.28,
+  "tide_active_boost": 1.18,
+  "off_window_penalty": 0.72
+}

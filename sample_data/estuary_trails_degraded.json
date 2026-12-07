@@ -1,0 +1,158 @@
+{
+  "scenarios": {
+    "ood_non_birding_query": {
+      "request_id": "req-marsh-ood-20261115",
+      "birder_profile": {
+        "birder_id": "visitor-non-birding-001",
+        "query_text": "downtown indoor luxury shopping mall espresso bar and bowling arcade",
+        "target_guilds": ["waders"],
+        "optics_gear": "binoculars",
+        "max_mudflat_km": 2.0,
+        "observation_utc": "2026-11-15T08:00:00+08:00",
+        "target_slots": 4
+      },
+      "trails": [
+        {
+          "trail_id": "trail-outer-sandspit-01",
+          "trail_name": "外滩涂勺嘴鹬高潮观察堤",
+          "zone_id": "outer-mudflat-sector",
+          "habitat_type": "mudflat",
+          "primary_guild": "waders",
+          "flock_density": 12.0,
+          "wind_gust_stability": 0.55,
+          "trail_accessibility": 0.60,
+          "mudflat_firmness": 0.58,
+          "distance_km": 1.8,
+          "hide_count": 1,
+          "base_relevance": -3.2,
+          "last_sighting_utc": "2026-11-14T22:00:00Z",
+          "tags": ["mudflat", "waders"]
+        },
+        {
+          "trail_id": "trail-north-reed-02",
+          "trail_name": "北芦苇荡鹊鹞盘旋观测径",
+          "zone_id": "north-reedbed-dyke",
+          "habitat_type": "reedbed",
+          "primary_guild": "raptors",
+          "flock_density": 12.0,
+          "wind_gust_stability": 0.55,
+          "trail_accessibility": 0.60,
+          "mudflat_firmness": 0.58,
+          "distance_km": 1.5,
+          "hide_count": 1,
+          "base_relevance": -3.4,
+          "last_sighting_utc": "2026-11-14T21:00:00Z",
+          "tags": ["reedbed", "raptors"]
+        }
+      ]
+    },
+    "constant_variance_and_extreme_logits": {
+      "request_id": "req-marsh-extreme-20261115",
+      "birder_profile": {
+        "birder_id": "birder-tide-boundary-009",
+        "query_text": "waders mudflat saltmarsh migratory roost observation",
+        "target_guilds": ["waders", "waterfowl"],
+        "optics_gear": "spotting_scope",
+        "max_mudflat_km": 8.0,
+        "observation_utc": "2026-11-15T15:30:00+08:00",
+        "target_slots": 4
+      },
+      "trails": [
+        {
+          "trail_id": "trail-extreme-pos-a",
+          "trail_name": "高潮临界滩涂甲",
+          "zone_id": "outer-mudflat-sector",
+          "habitat_type": "mudflat",
+          "primary_guild": "waders",
+          "flock_density": 100000.0,
+          "wind_gust_stability": 0.80,
+          "trail_accessibility": 0.85,
+          "mudflat_firmness": 0.75,
+          "distance_km": 3.0,
+          "hide_count": 2,
+          "base_relevance": 480.0,
+          "last_sighting_utc": "2026-11-15T07:29:00Z",
+          "tags": ["waders", "mudflat", "roost"]
+        },
+        {
+          "trail_id": "trail-extreme-neg-b",
+          "trail_name": "高潮临界滩涂乙",
+          "zone_id": "outer-mudflat-sector",
+          "habitat_type": "saltmarsh",
+          "primary_guild": "waders",
+          "flock_density": 100000.0,
+          "wind_gust_stability": 0.80,
+          "trail_accessibility": 0.85,
+          "mudflat_firmness": 0.75,
+          "distance_km": 3.2,
+          "hide_count": 2,
+          "base_relevance": -480.0,
+          "last_sighting_utc": "2026-11-15T07:15:00Z",
+          "tags": ["waders", "saltmarsh", "roost"]
+        },
+        {
+          "trail_id": "trail-extreme-mid-c",
+          "trail_name": "高潮临界芦苇丙",
+          "zone_id": "north-reedbed-dyke",
+          "habitat_type": "reedbed",
+          "primary_guild": "waterfowl",
+          "flock_density": 100000.0,
+          "wind_gust_stability": 0.80,
+          "trail_accessibility": 0.85,
+          "mudflat_firmness": 0.75,
+          "distance_km": 2.9,
+          "hide_count": 2,
+          "base_relevance": 478.5,
+          "last_sighting_utc": "2026-11-15T07:05:00Z",
+          "tags": ["waterfowl", "reedbed", "observation"]
+        },
+        {
+          "trail_id": "trail-extreme-lagoon-d",
+          "trail_name": "高潮临界潟湖丁",
+          "zone_id": "inner-lagoon-channel",
+          "habitat_type": "open_lagoon",
+          "primary_guild": "waterfowl",
+          "flock_density": 100000.0,
+          "wind_gust_stability": 0.80,
+          "trail_accessibility": 0.85,
+          "mudflat_firmness": 0.75,
+          "distance_km": 2.5,
+          "hide_count": 3,
+          "base_relevance": 479.0,
+          "last_sighting_utc": "2026-11-15T07:20:00Z",
+          "tags": ["waterfowl", "lagoon", "observation"]
+        }
+      ]
+    },
+    "empty_candidate_pool": {
+      "request_id": "req-marsh-empty-20261115",
+      "birder_profile": {
+        "birder_id": "birder-short-walk-014",
+        "query_text": "mudflat waders roost hide",
+        "target_guilds": ["waders"],
+        "optics_gear": "binoculars",
+        "max_mudflat_km": 0.5,
+        "observation_utc": "2026-11-15T06:30:00Z",
+        "target_slots": 4
+      },
+      "trails": [
+        {
+          "trail_id": "trail-too-far-01",
+          "trail_name": "远岸浅滩路线",
+          "zone_id": "outer-mudflat-sector",
+          "habitat_type": "mudflat",
+          "primary_guild": "waders",
+          "flock_density": 40.0,
+          "wind_gust_stability": 0.8,
+          "trail_accessibility": 0.7,
+          "mudflat_firmness": 0.7,
+          "distance_km": 7.5,
+          "hide_count": 1,
+          "base_relevance": 3.0,
+          "last_sighting_utc": "2026-11-15T06:00:00Z",
+          "tags": ["waders", "mudflat"]
+        }
+      ]
+    }
+  }
+}

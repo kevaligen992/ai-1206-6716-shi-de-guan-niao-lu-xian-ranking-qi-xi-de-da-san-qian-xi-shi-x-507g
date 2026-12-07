@@ -1,0 +1,37 @@
+{
+  "expected_version": 1,
+  "actor": "wetland-dispatch-lead",
+  "reason": "Spring tide peak adjustment for waders and raptors",
+  "policy": {
+    "policy_id": "marsh-spring-flyway-v2",
+    "temperature": 1.15,
+    "ood_energy_threshold": -1.05,
+    "min_birding_alignment": 0.18,
+    "diversity_window_size": 2,
+    "target_slots": 6,
+    "welford_eps": 1e-12,
+    "feature_weights": {
+      "flock_density": 0.46,
+      "wind_gust_stability": 0.22,
+      "trail_accessibility": 0.17,
+      "mudflat_firmness": 0.15
+    },
+    "guild_priors": {
+      "waders": 1.24,
+      "raptors": 1.16,
+      "waterfowl": 1.04,
+      "passerines": 0.96
+    },
+    "habitat_quota_shares": {
+      "mudflat": "0.35",
+      "reedbed": "0.25",
+      "open_lagoon": "0.15",
+      "saltmarsh": "0.15",
+      "mangrove": "0.10"
+    },
+    "tidal_decay_half_life_minutes": 75.0,
+    "flyway_peak_boost": 1.35,
+    "tide_active_boost": 1.22,
+    "off_window_penalty": 0.68
+  }
+}

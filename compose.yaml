@@ -1,0 +1,19 @@
+services:
+  birding-marsh-rank:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19216:8000"
+    environment:
+      BMR_HOST: "0.0.0.0"
+      BMR_PORT: "8000"
+      BMR_DB_PATH: "/app/data/birding_marsh_rank.sqlite3"
+      BMR_EXPORT_DIR: "/app/data/exports"
+      BMR_CONFIG_DIR: "/app/configs"
+    volumes:
+      - bmr_rank_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  bmr_rank_data:

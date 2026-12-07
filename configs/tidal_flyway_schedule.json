@@ -1,0 +1,71 @@
+{
+  "flyway_corridor": "East-Asian-Australasian-Estuary",
+  "tide_windows": [
+    {
+      "window_id": "dawn-rising-tide",
+      "zone_id": "outer-mudflat-sector",
+      "habitat_type": "mudflat",
+      "start_utc": "2026-11-15T05:00:00Z",
+      "end_utc": "2026-11-15T07:30:00Z",
+      "peak_species_guild": "waders",
+      "peak_multiplier": 1.32,
+      "tide_stage": "rising"
+    },
+    {
+      "window_id": "midmorning-high-roost",
+      "zone_id": "outer-mudflat-sector",
+      "habitat_type": "saltmarsh",
+      "start_utc": "2026-11-15T07:30:00Z",
+      "end_utc": "2026-11-15T10:00:00Z",
+      "peak_species_guild": "waders",
+      "peak_multiplier": 1.26,
+      "tide_stage": "high_roost"
+    },
+    {
+      "window_id": "thermal-raptor-ridge",
+      "zone_id": "north-reedbed-dyke",
+      "habitat_type": "reedbed",
+      "start_utc": "2026-11-15T08:00:00Z",
+      "end_utc": "2026-11-15T11:30:00Z",
+      "peak_species_guild": "raptors",
+      "peak_multiplier": 1.35,
+      "tide_stage": "ebb_start"
+    },
+    {
+      "window_id": "lagoon-dusk-rafting",
+      "zone_id": "inner-lagoon-channel",
+      "habitat_type": "open_lagoon",
+      "start_utc": "2026-11-15T10:00:00Z",
+      "end_utc": "2026-11-15T13:30:00Z",
+      "peak_species_guild": "waterfowl",
+      "peak_multiplier": 1.29,
+      "tide_stage": "low_slack"
+    },
+    {
+      "window_id": "mangrove-passerine-dawn",
+      "zone_id": "south-mangrove-boardwalk",
+      "habitat_type": "mangrove",
+      "start_utc": "2026-11-15T06:00:00Z",
+      "end_utc": "2026-11-15T09:00:00Z",
+      "peak_species_guild": "passerines",
+      "peak_multiplier": 1.21,
+      "tide_stage": "rising"
+    }
+  ],
+  "migratory_peak_alerts": [
+    {
+      "alert_id": "spoon-billed-sandpiper-stopover",
+      "guild": "waders",
+      "start_utc": "2026-11-15T00:00:00Z",
+      "end_utc": "2026-11-16T00:00:00Z",
+      "surge_weight": 1.25
+    },
+    {
+      "alert_id": "pied-harrier-passage",
+      "guild": "raptors",
+      "start_utc": "2026-11-15T07:00:00Z",
+      "end_utc": "2026-11-15T12:00:00Z",
+      "surge_weight": 1.22
+    }
+  ]
+}

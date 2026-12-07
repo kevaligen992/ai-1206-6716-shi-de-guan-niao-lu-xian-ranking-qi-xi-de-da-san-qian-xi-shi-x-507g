@@ -13,6 +13,7 @@
 5. `flyway_win_rerank`: 严格半开 UTC 区间 `[start_utc, end_utc)` 的潮汐与候鸟迁徙高峰窗匹配及指数时间衰减重排，空候选池返回显式状态码。
 6. `marsh_pol_store`: SQLite WAL (`BEGIN IMMEDIATE`) 乐观锁策略版本发布与回滚，生成规范 `config_hash` 并同步失效下游精排、时效重排与审计日志缓存。
 7. `birding_rank_log`: 绑定 `config_hash` 的湿地观鸟终排单与迁徙窗口审计归档，支持原子化 JSON 导出与只读路径降级兜底。
+8. `visit_confirmation`: 从精排终排单投影**可确认到访路线清单**，按共用浅滩 `shoal_id` 的生效配额在 `BEGIN IMMEDIATE` 事务内并发裁定（贪心部分兑现 / 整单原子两种模式），幂等键防回执重试重复占位，保育区段封闭即时清洗待确认清单，并按浅滩核对确认清单与归档占用台账。详见 [docs/VISIT_CONFIRMATION.md](docs/VISIT_CONFIRMATION.md)。
 
 ## 快速运行
 
@@ -36,6 +37,14 @@ PYTHONPATH=src python3 -m birding_marsh_rank.server
 - `POST /api/birding/policy/publish`: 带乐观锁版本号校验的策略发布
 - `POST /api/birding/policy/rollback`: 回滚至历史已发布策略版本
 - `GET /api/birding/logs`: 查询已归档观鸟终排审计记录
+- `POST /api/birding/visit-lists`: 复用精排入口生成可确认到访路线清单（条目含共用浅滩 `shoal_id` 与保育区段 `section_id`）
+- `GET /api/birding/visit/lists`: 查询已生成的到访路线清单；`GET /api/birding/visit/lists/{list_id}` 取单份清单
+- `POST /api/birding/visit-confirmations`: 并发安全的清单确认裁定（支持 `Idempotency-Key` 头重试去重，返回 `CONFIRMED`/`PARTIALLY_CONFIRMED`/`REJECTED` 回执）
+- `POST /api/birding/visit/quotas` / `GET /api/birding/visit/quotas`: 发布（可调严）/查询生效的共用浅滩配额版本
+- `POST /api/birding/visit/closures` / `GET /api/birding/visit/closures`: 发布保育区段临时封闭（自动清洗待确认清单）/查询封闭公告
+- `GET /api/birding/visit/reconciliation`: 按共用浅滩核对确认清单与归档占用（`shoal_id`、`as_of_utc` 查询参数）
+
+在 `/api/birding/rank` 请求体中附带 `"include_visit_list": true` 时，精排响应会额外返回 `visit_list`。
 
 ## CLI 子命令
 
@@ -45,3 +54,10 @@ PYTHONPATH=src python3 -m birding_marsh_rank.server
 - `publish`: 发布新潮汐权重策略 JSON 文件
 - `rollback`: 回滚至指定历史策略版本
 - `logs`: 查询审计归档记录
+- `visit-demo`: 一键演示共用浅滩清单 → 配额调严 → 并发式确认 → 丢回执重试 → 账实核对 → 区段封闭清洗的完整叙事
+- `visit-list`: 对指定观鸟请求 JSON 跑精排并输出可确认到访路线清单
+- `visit-confirm`: 对清单/内联条目提交确认裁定（`--idempotency-key` 可指定幂等键；同键重试不重复占位）
+- `visit-quota`: 发布生效的共用浅滩配额版本（支持 `expected_version` 乐观锁与调严）
+- `visit-closure`: 发布保育区段临时封闭公告并清洗待确认清单
+- `visit-reconcile`: 按浅滩核对确认清单与归档占用台账
+- `visit-lists`: 列出已存储的到访路线清单

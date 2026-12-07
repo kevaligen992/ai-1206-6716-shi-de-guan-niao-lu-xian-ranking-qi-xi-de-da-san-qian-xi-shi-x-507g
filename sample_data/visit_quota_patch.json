@@ -1,0 +1,17 @@
+{
+  "expected_version": 1,
+  "actor": "wetland-dispatch-lead",
+  "reason": "候鸟高峰前调严东浅滩共用浅滩到访名额",
+  "quota_set": {
+    "quota_set_id": "estuary-shoal-visit-quota-tight-20261207",
+    "effective_from_utc": "2026-12-07T00:00:00Z",
+    "default_quota": 8,
+    "quotas": {
+      "shoal-east-tidal-flat": 3,
+      "outer-mudflat-sector": 2,
+      "west-reedbed-dyke": 6,
+      "inner-lagoon-channel": 6,
+      "south-mangrove-boardwalk": 4
+    }
+  }
+}

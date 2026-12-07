@@ -36,6 +36,14 @@
 - 潮汐与迁徙高峰窗口均采用严格半开区间 $[t_{\text{start}}, t_{\text{end}})$，满足 $t_{\text{start}} \le t_{\text{obs}} < t_{\text{end}}$ 时判定命中；若 $t_{\text{end}} \le t_{\text{start}}$ 抛出 `INVALID_HALF_OPEN_INTERVAL`。
 - 新鲜度衰减：$\text{decay} = \max(0.1, \min(1.0, 0.5^{\Delta t_{\min} / h_{1/2}}))$。
 
+### 1.6 到访路线清单与共用浅滩配额裁定 (`visit_confirmation`)
+- 清单由既有 `rank_single` 终排单投影生成，条目按终排名次排序，携带 `shoal_id`（共用浅滩计费资源）与 `section_id`（保育区段）；资源解析优先级为原始请求 trail 的显式字段 → 配额载荷 `shoal_group_map` → `zone_id` 回退。
+- 配额按版本化集合生效（`visit_quota_versions`/`visit_quota_state`，规范 JSON SHA-256 `config_hash`，可选 `expected_version` 乐观锁，冲突码 `STALE_SHOAL_QUOTA_VERSION`）；确认一律以事务内读取的**当前生效版本**为准，剩余名额 $R_s = Q_s^{\text{eff}} - \sum \Delta_{\text{ledger},s}$。
+- 并发裁定在 `BEGIN IMMEDIATE` 事务内完成，进程锁 + SQLite 写锁串行化；贪心模式按序准入，保证 $\sum_{\text{new admitted}} \text{occupancy}_s \le R_s$；原子模式整单校验，不足或触及封闭区段时零占用拒绝。回执决策枚举 `CONFIRMED` / `PARTIALLY_CONFIRMED` / `REJECTED`，条目拒绝原因 `SECTION_CLOSED`、`QUOTA_REMAINING_EXHAUSTED`、`SHOAL_QUOTA_EXCEEDED`。
+- 幂等：`idempotency_key`（或 HTTP `Idempotency-Key` 头 / 稳定 `request_id` / 意图指纹）唯一；同键同 `request_hash` 的重试返回原回执且不写台账（`replayed=true`）；同键异意图抛 `IDEMPOTENCY_KEY_MISMATCH`（HTTP 409）。
+- 保育封闭公告时间窗为严格半开 `[closed_from_utc, reopen_at_utc)`；发布后即时清洗所有 `READY_FOR_CONFIRMATION`/`ADJUSTED_BY_CLOSURE` 清单，移除封闭区段条目并登记 `excluded_items`；确认事务内再次校验。
+- 核对：按浅滩汇总回执 `confirmed_items.occupancy` 与 `visit_occupancy_ledger.occupancy_delta`，一致时 `matched=true`，差异产出 `OCCUPANCY_MISMATCH` / `RECEIPT_LEDGER_MISMATCH`。
+
 ## 2. 状态传播与错误码契约
 
 ### 2.1 配置哈希传播与 DAG 校验
@@ -54,3 +62,10 @@
 | `NAIVE_TIMESTAMP` / `INVALID_TIMESTAMP` | 时间戳缺失时区或格式非法 | `400` |
 | `NON_FINITE_FEATURE_VALUE` / `NON_FINITE_LOGIT` | 输入特征或 Logit 含 `NaN`/`Inf` | `400` |
 | `EXPORT_IO_DEGRADED` | 原子 JSON 导出目标不可写时降级返回码 | `200`（带降级状态） |
+| `STALE_SHOAL_QUOTA_VERSION` | 浅滩配额发布的 `expected_version` 与活跃版本不匹配 | `400` |
+| `MISSING_SHOAL_QUOTAS` / `INVALID_SHOAL_QUOTA` | 浅滩配额载荷缺失或名额非非负整数 | `400` |
+| `VISIT_QUOTA_UNINITIALIZED` | 确认时不存在任何生效浅滩配额版本 | `400` |
+| `MISSING_SECTION_ID` / `INVALID_CLOSURE_WINDOW` | 封闭公告缺少区段或时间窗倒挂 | `400` |
+| `VISIT_LIST_NOT_FOUND` / `CLOSURE_NOT_FOUND` | 读取/操作的清单或封闭公告不存在 | `404` |
+| `MISSING_CONFIRMATION_ITEMS` / `INVALID_CONFIRMATION_MODE` / `INVALID_OCCUPANCY` | 确认请求缺少条目、模式非法或占用非法 | `400` |
+| `IDEMPOTENCY_KEY_MISMATCH` | 同一幂等键提交了不同确认意图 | `409` |

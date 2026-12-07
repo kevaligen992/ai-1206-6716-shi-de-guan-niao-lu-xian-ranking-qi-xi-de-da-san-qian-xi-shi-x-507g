@@ -8,10 +8,11 @@ import os
 import sqlite3
 import tempfile
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 
 class MarshStorageError(RuntimeError):
@@ -251,6 +252,7 @@ class MarshWalStore:
                 )
                 """
             )
+            self._create_visit_confirmation_schema()
             row = self._conn.execute(
                 "SELECT active_config_hash FROM marsh_policy_state WHERE singleton_id = 1"
             ).fetchone()
@@ -259,6 +261,139 @@ class MarshWalStore:
                     str(row["active_config_hash"]),
                     ("trail_fine_ranker", "flyway_win_rerank", "birding_rank_log"),
                 )
+
+    def _create_visit_confirmation_schema(self) -> None:
+        """Create tables for confirmable visit lists, shoal quotas, closures, and occupancy."""
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_quota_versions (
+                version INTEGER PRIMARY KEY,
+                quota_set_id TEXT NOT NULL,
+                config_hash TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_quota_state (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                active_version INTEGER NOT NULL,
+                active_config_hash TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_section_closures (
+                closure_id TEXT PRIMARY KEY,
+                section_id TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                closed_from_utc TEXT NOT NULL,
+                reopen_at_utc TEXT,
+                status TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_route_lists (
+                list_id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL,
+                birder_id TEXT NOT NULL,
+                source_slate_id TEXT NOT NULL,
+                config_hash TEXT NOT NULL,
+                policy_version INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                list_json TEXT NOT NULL,
+                last_receipt_id TEXT NOT NULL DEFAULT '',
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_confirmation_requests (
+                idempotency_key TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL,
+                birder_id TEXT NOT NULL,
+                list_id TEXT NOT NULL,
+                request_hash TEXT NOT NULL,
+                receipt_id TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                receipt_json TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_confirmations (
+                receipt_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                birder_id TEXT NOT NULL,
+                list_id TEXT NOT NULL,
+                quota_version INTEGER NOT NULL,
+                quota_config_hash TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                status TEXT NOT NULL,
+                confirmed_json TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS visit_occupancy_ledger (
+                ledger_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                receipt_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                list_id TEXT NOT NULL,
+                birder_id TEXT NOT NULL,
+                shoal_id TEXT NOT NULL,
+                section_id TEXT NOT NULL,
+                trail_id TEXT NOT NULL,
+                occupancy_delta INTEGER NOT NULL,
+                quota_version INTEGER NOT NULL,
+                created_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_visit_occupancy_shoal "
+            "ON visit_occupancy_ledger(shoal_id)"
+        )
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_visit_confirmation_request "
+            "ON visit_confirmation_requests(request_id)"
+        )
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_visit_closures_section "
+            "ON visit_section_closures(section_id, status)"
+        )
+
+    @contextmanager
+    def immediate_transaction(self) -> Iterator[sqlite3.Connection]:
+        """Hold the process lock and an immediate write transaction for one adjudication unit."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._conn
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
 
     def ensure_initial_policy(
         self,
@@ -556,6 +691,317 @@ class MarshWalStore:
                 }
                 for r in rows
             ]
+
+    # ------------------------------------------------------------------
+    # Visit route confirmation: shoal quotas, section closures, lists
+    # ------------------------------------------------------------------
+
+    def seed_visit_quota(
+        self,
+        quota_set_id: str,
+        payload: dict[str, Any],
+        actor: str = "system-bootstrap",
+        reason: str = "initial shoal visit quota baseline",
+    ) -> dict[str, Any]:
+        """Seed version 1 of the effective per-shoal visit quota if absent."""
+        config_hash = canonical_config_hash(payload)
+        now = utc_now_iso()
+        serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                state = self._conn.execute(
+                    "SELECT active_version FROM visit_quota_state WHERE singleton_id = 1"
+                ).fetchone()
+                if state is not None:
+                    self._conn.execute("COMMIT")
+                    active = self.get_active_visit_quota()
+                    assert active is not None
+                    return active
+                self._conn.execute(
+                    """
+                    INSERT INTO visit_quota_versions
+                    (version, quota_set_id, config_hash, payload_json, actor, reason, created_at_utc)
+                    VALUES (1, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (quota_set_id, config_hash, serialized, actor, reason, now),
+                )
+                self._conn.execute(
+                    """
+                    INSERT INTO visit_quota_state
+                    (singleton_id, active_version, active_config_hash, updated_at_utc)
+                    VALUES (1, 1, ?, ?)
+                    """,
+                    (config_hash, now),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        active = self.get_active_visit_quota()
+        assert active is not None
+        return active
+
+    def commit_visit_quota(
+        self,
+        expected_version: int | None,
+        quota_set_id: str,
+        payload: dict[str, Any],
+        actor: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Publish a tightened/updated shoal quota version with optional optimistic lock."""
+        config_hash = canonical_config_hash(payload)
+        now = utc_now_iso()
+        serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                state = self._conn.execute(
+                    "SELECT active_version FROM visit_quota_state WHERE singleton_id = 1"
+                ).fetchone()
+                if state is None:
+                    raise MarshStorageError(
+                        "VISIT_QUOTA_UNINITIALIZED",
+                        "No active shoal quota set stored; seed baseline first",
+                    )
+                current_version = int(state["active_version"])
+                if expected_version is not None and current_version != int(expected_version):
+                    raise MarshStorageError(
+                        "STALE_SHOAL_QUOTA_VERSION",
+                        f"Stale shoal quota version: expected {expected_version}, "
+                        f"active is {current_version}",
+                    )
+                max_row = self._conn.execute(
+                    "SELECT COALESCE(MAX(version), 0) AS max_ver FROM visit_quota_versions"
+                ).fetchone()
+                next_version = int(max_row["max_ver"]) + 1
+                self._conn.execute(
+                    """
+                    INSERT INTO visit_quota_versions
+                    (version, quota_set_id, config_hash, payload_json, actor, reason, created_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (next_version, quota_set_id, config_hash, serialized, actor, reason, now),
+                )
+                self._conn.execute(
+                    """
+                    UPDATE visit_quota_state
+                    SET active_version = ?, active_config_hash = ?, updated_at_utc = ?
+                    WHERE singleton_id = 1
+                    """,
+                    (next_version, config_hash, now),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        active = self.get_active_visit_quota()
+        assert active is not None
+        return active
+
+    def get_active_visit_quota(self) -> dict[str, Any] | None:
+        """Return the active shoal quota version and normalized payload."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT v.version, v.quota_set_id, v.config_hash, v.payload_json,
+                       v.actor, v.reason, v.created_at_utc
+                FROM visit_quota_state s
+                JOIN visit_quota_versions v ON v.version = s.active_version
+                WHERE s.singleton_id = 1
+                """
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "version": int(row["version"]),
+                "quota_set_id": str(row["quota_set_id"]),
+                "config_hash": str(row["config_hash"]),
+                "payload": json.loads(str(row["payload_json"])),
+                "actor": str(row["actor"]),
+                "reason": str(row["reason"]),
+                "created_at_utc": str(row["created_at_utc"]),
+                "storage_mode": self.storage_mode,
+            }
+
+    def list_visit_quota_versions(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT version, quota_set_id, config_hash, actor, reason, created_at_utc
+                FROM visit_quota_versions ORDER BY version DESC
+                """
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def upsert_section_closure(self, closure: dict[str, Any]) -> dict[str, Any]:
+        """Insert or replace a conservation-section closure notice."""
+        now = utc_now_iso()
+        payload_json = json.dumps(closure, sort_keys=True, ensure_ascii=False)
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO visit_section_closures
+                (closure_id, section_id, reason, closed_from_utc, reopen_at_utc,
+                 status, actor, payload_json, created_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(closure_id) DO UPDATE SET
+                    section_id = excluded.section_id,
+                    reason = excluded.reason,
+                    closed_from_utc = excluded.closed_from_utc,
+                    reopen_at_utc = excluded.reopen_at_utc,
+                    status = excluded.status,
+                    actor = excluded.actor,
+                    payload_json = excluded.payload_json
+                """,
+                (
+                    closure["closure_id"],
+                    closure["section_id"],
+                    closure.get("reason", ""),
+                    closure["closed_from_utc"],
+                    closure.get("reopen_at_utc"),
+                    closure.get("status", "ACTIVE"),
+                    closure.get("actor", "conservation-operator"),
+                    payload_json,
+                    closure.get("created_at_utc") or now,
+                ),
+            )
+        return self.get_section_closure(closure["closure_id"]) or closure
+
+    def get_section_closure(self, closure_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM visit_section_closures WHERE closure_id = ?",
+                (closure_id,),
+            ).fetchone()
+            return self._closure_row_to_dict(row) if row is not None else None
+
+    def list_section_closures(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM visit_section_closures ORDER BY created_at_utc DESC, closure_id DESC"
+            ).fetchall()
+            return [self._closure_row_to_dict(r) for r in rows]
+
+    def set_section_closure_status(self, closure_id: str, status: str) -> dict[str, Any] | None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE visit_section_closures SET status = ? WHERE closure_id = ?",
+                (status, closure_id),
+            )
+        return self.get_section_closure(closure_id)
+
+    @staticmethod
+    def _closure_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "closure_id": str(row["closure_id"]),
+            "section_id": str(row["section_id"]),
+            "reason": str(row["reason"]),
+            "closed_from_utc": str(row["closed_from_utc"]),
+            "reopen_at_utc": row["reopen_at_utc"] and str(row["reopen_at_utc"]),
+            "status": str(row["status"]),
+            "actor": str(row["actor"]),
+            "created_at_utc": str(row["created_at_utc"]),
+            "payload": json.loads(str(row["payload_json"])),
+        }
+
+    def upsert_visit_list(self, list_record: dict[str, Any]) -> dict[str, Any]:
+        """Insert or replace a confirmable visit route list snapshot."""
+        now = utc_now_iso()
+        list_id = str(list_record["list_id"])
+        serialized = json.dumps(list_record, sort_keys=True, ensure_ascii=False)
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO visit_route_lists
+                (list_id, request_id, birder_id, source_slate_id, config_hash,
+                 policy_version, status, list_json, last_receipt_id,
+                 created_at_utc, updated_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(list_id) DO UPDATE SET
+                    request_id = excluded.request_id,
+                    birder_id = excluded.birder_id,
+                    source_slate_id = excluded.source_slate_id,
+                    config_hash = excluded.config_hash,
+                    policy_version = excluded.policy_version,
+                    status = excluded.status,
+                    list_json = excluded.list_json,
+                    last_receipt_id = excluded.last_receipt_id,
+                    updated_at_utc = excluded.updated_at_utc
+                """,
+                (
+                    list_id,
+                    str(list_record.get("request_id", "")),
+                    str(list_record.get("birder_id", "")),
+                    str(list_record.get("source_slate_id", "")),
+                    str(list_record.get("config_hash", "")),
+                    int(list_record.get("policy_version", 0)),
+                    str(list_record.get("status", "READY_FOR_CONFIRMATION")),
+                    serialized,
+                    str(list_record.get("last_receipt_id", "")),
+                    list_record.get("created_at_utc") or now,
+                    now,
+                ),
+            )
+        return self.get_visit_list_row(list_id) or {"list_id": list_id}
+
+    def get_visit_list_row(self, list_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM visit_route_lists WHERE list_id = ?",
+                (list_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "list_id": str(row["list_id"]),
+                "request_id": str(row["request_id"]),
+                "birder_id": str(row["birder_id"]),
+                "source_slate_id": str(row["source_slate_id"]),
+                "config_hash": str(row["config_hash"]),
+                "policy_version": int(row["policy_version"]),
+                "status": str(row["status"]),
+                "last_receipt_id": str(row["last_receipt_id"] or ""),
+                "created_at_utc": str(row["created_at_utc"]),
+                "updated_at_utc": str(row["updated_at_utc"]),
+                "list": json.loads(str(row["list_json"])),
+            }
+
+    def list_visit_list_rows(
+        self,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            if status:
+                rows = self._conn.execute(
+                    "SELECT * FROM visit_route_lists WHERE status = ? "
+                    "ORDER BY created_at_utc DESC, list_id DESC LIMIT ?",
+                    (status, max(1, min(500, int(limit)))),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM visit_route_lists ORDER BY created_at_utc DESC, list_id DESC LIMIT ?",
+                    (max(1, min(500, int(limit))),),
+                ).fetchall()
+            return [self._visit_list_row_to_dict(r) for r in rows]
+
+    @staticmethod
+    def _visit_list_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "list_id": str(row["list_id"]),
+            "request_id": str(row["request_id"]),
+            "birder_id": str(row["birder_id"]),
+            "source_slate_id": str(row["source_slate_id"]),
+            "config_hash": str(row["config_hash"]),
+            "policy_version": int(row["policy_version"]),
+            "status": str(row["status"]),
+            "last_receipt_id": str(row["last_receipt_id"] or ""),
+            "created_at_utc": str(row["created_at_utc"]),
+            "updated_at_utc": str(row["updated_at_utc"]),
+            "list": json.loads(str(row["list_json"])),
+        }
 
     def atomic_export_json(
         self,

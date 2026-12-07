@@ -1,0 +1,37 @@
+{
+  "idempotency_key": "demo-confirm-shoal-east-0001",
+  "request_id": "req-visit-shoal-20261207-confirm",
+  "birder_id": "birder-shoal-007",
+  "party_size": 1,
+  "visit_utc": "2026-12-07T06:30:00Z",
+  "actor": "birder-shoal-007",
+  "items": [
+    {
+      "trail_id": "trail-east-flat-a1",
+      "trail_name": "东浅滩高潮位一号观察堤",
+      "shoal_id": "shoal-east-tidal-flat",
+      "section_id": "sec-east-flat-core",
+      "habitat_type": "mudflat",
+      "primary_guild": "waders",
+      "occupancy": 1
+    },
+    {
+      "trail_id": "trail-east-flat-a3",
+      "trail_name": "东浅滩盐蒿缘鸻鹬歇息带",
+      "shoal_id": "shoal-east-tidal-flat",
+      "section_id": "sec-east-flat-buffer",
+      "habitat_type": "saltmarsh",
+      "primary_guild": "waders",
+      "occupancy": 1
+    },
+    {
+      "trail_id": "trail-west-reed-b1",
+      "trail_name": "西芦苇荡鹊鹞风线观测径",
+      "shoal_id": "west-reedbed-dyke",
+      "section_id": "west-reedbed-dyke",
+      "habitat_type": "reedbed",
+      "primary_guild": "raptors",
+      "occupancy": 1
+    }
+  ]
+}

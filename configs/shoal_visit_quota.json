@@ -1,0 +1,14 @@
+{
+  "quota_set_id": "estuary-shoal-visit-quota-baseline",
+  "effective_from_utc": "2026-11-01T00:00:00Z",
+  "default_quota": 8,
+  "quotas": {
+    "outer-mudflat-sector": 6,
+    "north-reedbed-dyke": 6,
+    "inner-lagoon-channel": 6,
+    "south-mangrove-boardwalk": 4
+  },
+  "shoal_group_map": {
+    "outer-mudflat-sector": "outer-mudflat-sector"
+  }
+}
